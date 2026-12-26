@@ -119,7 +119,8 @@ const MIN_HISTORY = 5; // hourly closes needed before any entry
 const STOP_PCT = -2.2; // hard stop versus average entry cost
 const TAKE_PROFIT_PCT = 4.5;
 const TRAIL_ARM_PCT = 1.2; // trailing exit arms once up this much
-const TRAIL_GIVEBACK_PCT = 1.8; // exit after giving back this much from peak
+const TRAIL_GIVEBACK_PCT = 1.1; // exit after giving back this much from peak
+const TRAIL_LOCK_PCT = 0.15; // ...but never trail below this locked-in gain
 const MAX_HOLD_BARS = 18; // time exit: never ride a position past 18 hours
 const COOLDOWN_BARS = 6; // bars to wait after an exit before re-entering
 const MAX_HOURLY_VOL_PCT = 2.8; // skip entries when hourly vol is above this
@@ -298,7 +299,8 @@ class Bot {
       const exit =
         pnlPct <= STOP_PCT ||
         pnlPct >= TAKE_PROFIT_PCT ||
-        (state.peakPct >= TRAIL_ARM_PCT && state.peakPct - pnlPct >= TRAIL_GIVEBACK_PCT) ||
+        (state.peakPct >= TRAIL_ARM_PCT &&
+          pnlPct <= Math.max(TRAIL_LOCK_PCT, state.peakPct - TRAIL_GIVEBACK_PCT)) ||
         heldBars >= MAX_HOLD_BARS ||
         (view.ret3 <= -0.7 && pnlPct < 0.4) ||
         (last < view.ema6 && view.ret3 < -0.3 && pnlPct < 0) ||
@@ -322,8 +324,9 @@ class Bot {
     const openCount = positions.size + [...this.pending].filter((s) => !positions.has(s)).length;
     let slots = Math.min(MAX_POSITIONS, hello.caps.max_open_positions) - openCount;
     let exposureRoom = (equity * MAX_EXPOSURE_BPS) / 10000 - exposureQuote;
-    // Reserve cash: never spend the last 75% of equity, fees included.
-    let spendable = Math.min(cash - equity * 0.75, exposureRoom);
+    // Reserve cash: never spend the last 80% of equity, fees included,
+    // matching the 20% MAX_EXPOSURE_BPS cap above.
+    let spendable = Math.min(cash - equity * 0.8, exposureRoom);
 
     const ranked = [...views].sort(
       (a, b) => b.score - a.score || (a.symbol < b.symbol ? -1 : 1),
